@@ -23,13 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-
       - name: Assemble site
-        run: |
-          mkdir -p _site
-          cp -r app/. _site/
-          mkdir -p _site/model
-          cp model/population_simulator.py model/params.npz _site/model/
+        run: bash app/scripts/assemble_site.sh
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
