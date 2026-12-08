@@ -8,19 +8,19 @@ Interface the website expects from population_simulator.py:
     load_params(path) -> dict of numpy arrays, including "countries" (C,) ISO3 codes
     simulate(params, years, seed=None, stochastic=True, dt=0.25, overrides=None)
         -> {"years": (T,), "N": (T, C, 2, 101), "flows": (T, C, C),
-            "tfr": (T, C), "life_exp": (T, C), "net_migration": (T, C)}
+            "fertility": (T, C), "life_exp": (T, C), "net_migration": (T, C)}
            years = number of years to project after the start year
            N[t, c, s, a]: population on 1 January, sex 0 male / 1 female, age a (100 = 100+)
            flows[t, i, j]: migrants from country i to country j during year t
-           tfr, life_exp, net_migration: the rates the run actually used, in the same units as
+           fertility, life_exp, net_migration: the rates the run actually used, in the same units as
              overrides. With overrides=None these are the model's own forecast, which the website
              shows as the "Model's own forecast" points and returns to on Reset. If net_migration
-             is missing it is worked out from flows; if tfr or life_exp is missing, that chart
+             is missing it is worked out from flows; if fertility or life_exp is missing, that chart
              cannot be edited in "Model's own forecast" mode.
     run_ensemble(params, n_runs, years, seed=None, overrides=None)
         -> {"years": (T,), "total_quantiles": (5, T, C)}   # 2.5, 10, 50, 90, 97.5 %
 
-    overrides = {"GBR": {"tfr": (years, values),            # births per woman
+    overrides = {"GBR": {"fertility": (years, values),      # children per woman
                          "life_exp": (years, values),       # years at birth, both sexes
                          "net_migration": (years, values)}} # people per year
     Each (years, values) pair covers every year from the start year to 2100.
@@ -118,13 +118,13 @@ def forecast():
     m, p = state["module"], state["params"]
     out = m.simulate(p, state["n_years"], seed=0, stochastic=False, overrides=None)
     paths = {}
-    for key in ("tfr", "life_exp", "net_migration"):
+    for key in ("fertility", "life_exp", "net_migration"):
         if key in out:
             paths[key] = np.asarray(out[key], float)
     if "net_migration" not in paths and "flows" in out:
         f = np.asarray(out["flows"], float)
         paths["net_migration"] = f.sum(axis=1) - f.sum(axis=2)   # arrivals minus departures
-    digits = {"tfr": 3, "life_exp": 2, "net_migration": 0}
+    digits = {"fertility": 3, "life_exp": 2, "net_migration": 0}
     result = {"years": [int(y) for y in np.asarray(out["years"])]}
     for key, arr in paths.items():
         result[key] = {iso: np.round(arr[:, i], digits[key]).tolist()

@@ -4,7 +4,7 @@ export const CONTROL_YEARS = [2030, 2050, 2075, 2100];
 
 // Keys used in index.json, and the names the simulator's overrides use.
 export const SERIES = {
-  tfr: { label: "Fertility rate", bridgeKey: "tfr", digits: 2, min: 0, max: 8 },
+  tfr: { label: "Fertility rate", bridgeKey: "fertility", digits: 2, min: 0, max: 8 },
   lifeExp: { label: "Life expectancy", bridgeKey: "life_exp", digits: 1, min: 20, max: 100 },
   netMigration: { label: "Net migration", bridgeKey: "net_migration", digits: 0 },
 };
@@ -19,7 +19,7 @@ export const store = {
   simIndex: new Map(),  // ISO3 -> position in the simulator's country list
   mode: "un",           // "un": UN assumptions + edits, "model": the model's own forecast + edits
   edits: { un: {}, model: {} },  // per mode: ISO3 -> {series: [values at CONTROL_YEARS]}
-  forecast: null,       // the model's own forecast: {years, tfr: {ISO3: [...]}, life_exp, net_migration}
+  forecast: null,       // the model's own forecast: {years, fertility: {ISO3: [...]}, life_exp, net_migration}
   ensembleRuns: 100,
   focus: null,          // ISO3 shown in the country view
   result: null,         // latest deterministic run

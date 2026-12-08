@@ -16,7 +16,8 @@ def load_params(path):
 
 
 def _un(params, T):
-    return {k: params[f"un_{k}"][:T].astype(float).copy() for k in ("tfr", "life_exp", "net_migration")}
+    return {k: params[f"un_{u}"][:T].astype(float).copy()
+            for k, u in (("fertility", "tfr"), ("life_exp", "life_exp"), ("net_migration", "net_migration"))}
 
 
 def _forecast(params, T):
@@ -25,7 +26,7 @@ def _forecast(params, T):
     by 2100. Not a forecast of anything."""
     un = _un(params, T)
     ramp = np.linspace(0, 1, T)[:, None]
-    return {"tfr": un["tfr"] + 0.5 * (1.75 - un["tfr"]) * ramp,
+    return {"fertility": un["fertility"] + 0.5 * (1.75 - un["fertility"]) * ramp,
             "life_exp": un["life_exp"] + 2.0 * ramp,
             "net_migration": un["net_migration"] * (1 - 0.3 * ramp)}
 
@@ -51,7 +52,7 @@ def _totals(params, T, rng, stochastic, overrides):
     base = _un(params, T)
     # Crude response to the overrides: compounding growth from fertility and survival changes,
     # plus the extra migrants. Purely so the interface reacts while the real model is written.
-    growth = 0.006 * (p["tfr"] - base["tfr"]) + 0.002 * (p["life_exp"] - base["life_exp"])
+    growth = 0.006 * (p["fertility"] - base["fertility"]) + 0.002 * (p["life_exp"] - base["life_exp"])
     if stochastic:
         growth = growth + rng.normal(0, 0.004, growth.shape)
     growth[0] = 0

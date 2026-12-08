@@ -13,6 +13,15 @@ const arcWidth = d3.scaleSqrt().domain([MIN_FLOW, FLOW_MAX]).range([0.5, 9]).cla
 const arcOpacity = d3.scaleSqrt().domain([MIN_FLOW, FLOW_MAX]).range([0.14, 0.92]).clamp(true);
 const BANDED_ARCS = 90;      // the largest flows get soft bands drifting from origin to destination
 const BAND = { length: 7, gap: 26, speed: 15 };   // in map units; speed per second
+// Zooming in, arcs shrink relative to the map but grow on screen (by zoom^(1 - ARC_SHRINK)), so they
+// stay easy to hover. ARC_SHRINK = 1 would keep them the same on-screen width at every zoom.
+const MAX_ZOOM = 40;
+const ARC_SHRINK = 0.6;
+// Arcs always taper to fine points at both ends. Zoomed out the taper runs along the whole arc;
+// zooming in, it squeezes up to the very ends, so the big flows stay thick (easy to spot and hover)
+// right up to the country. TAPER is the exponent of the width profile: lower = sharper ends.
+const TAPER_FADE = [1.5, 10];   // zoom where the taper starts to squeeze, and where it is fully squeezed
+const TAPER = [0.9, 0.12];      // exponent zoomed out, and fully zoomed in
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // Map colours chosen so the green arcs stand out: cool lavender-to-indigo for population,
@@ -41,7 +50,7 @@ export class MapView {
     this.arcLayer = this.zoomLayer.append("g").attr("class", "arcs");
     this.bandLayer = this.zoomLayer.append("g").attr("class", "bands").attr("filter", "url(#soft-bands)");
     this.zoomK = 1;
-    this.zoom = d3.zoom().scaleExtent([1, 8]).translateExtent([[0, 0], [W, H]])
+    this.zoom = d3.zoom().scaleExtent([1, MAX_ZOOM]).translateExtent([[0, 0], [W, H]])
       .on("zoom", (e) => {
         this.zoomLayer.attr("transform", e.transform);
         if (e.transform.k !== this.zoomK) {
@@ -174,7 +183,10 @@ export class MapView {
 
   renderArcs() {
     if (!this.path) return;
-    const k = this.zoomK;
+    const s = Math.pow(this.zoomK, -ARC_SHRINK);   // arc size in map units, relative to no zoom
+    const [z0, z1] = TAPER_FADE;
+    const u = Math.min(1, Math.max(0, Math.log(this.zoomK / z0) / Math.log(z1 / z0)));
+    const taper = TAPER[0] + (TAPER[1] - TAPER[0]) * u * u * (3 - 2 * u);   // eases in and out, so no sudden change
     const flows = this.showArcs && this.visible
       ? this.flowsForYear().filter((f) => f[2] >= MIN_FLOW).sort((a, b) => b[2] - a[2]).slice(0, MAX_ARCS)
       : [];
@@ -185,7 +197,8 @@ export class MapView {
       const p0 = this.projection(a.label), p1 = this.projection(b.label);
       if (!p0 || !p1) continue;
       const id = `arc-${o}-${d}`;
-      items.push({ id, o, d, v, p0, p1, ...taperedArc(p0, p1, arcWidth(v) / k, 0.35 / k) });
+      const w = arcWidth(v) * s;
+      items.push({ id, o, d, v, p0, p1, ...taperedArc(p0, p1, w, 0.35 * s, taper) });
     }
     items.reverse();   // small flows underneath, large ones on top
 
@@ -224,7 +237,7 @@ export class MapView {
       .join((enter) => enter.append("clipPath").call((c) => c.append("path")))
       .attr("id", (x) => `clip-${x.id}`)
       .select("path").attr("d", (x) => x.shape);
-    const period = (BAND.length + BAND.gap) / k;
+    const period = (BAND.length + BAND.gap) * s;
     this.bandLayer.selectAll("path")
       .data(banded, (x) => x.id)
       .join((enter) => enter.append("path").attr("class", "band")
@@ -232,8 +245,8 @@ export class MapView {
           .attr("repeatCount", "indefinite")))
       .attr("d", (x) => x.centre)
       .attr("clip-path", (x) => `url(#clip-${x.id})`)
-      .attr("stroke-width", (x) => arcWidth(x.v) / k)
-      .attr("stroke-dasharray", `${BAND.length / k} ${BAND.gap / k}`)
+      .attr("stroke-width", (x) => arcWidth(x.v) * s)
+      .attr("stroke-dasharray", `${BAND.length * s} ${BAND.gap * s}`)
       .attr("stroke-opacity", (x) => 0.25 + 0.35 * arcOpacity(x.v))
       .select("animate")
       .attr("from", 0)
@@ -307,29 +320,29 @@ export class MapView {
 }
 
 // Curved arc from p0 to p1, bowing to the left of the direction of travel, drawn as a filled
-// shape that is thin at both ends and widest (maxWidth) in the middle.
-function taperedArc([x0, y0], [x1, y1], maxWidth, minWidth) {
+// shape that is thin at both ends and widest (maxWidth) in the middle. Lower taper = sharper ends.
+function taperedArc([x0, y0], [x1, y1], maxWidth, minWidth, taper) {
   const dx = x1 - x0, dy = y1 - y0;
   const bend = 0.22;
   const cx = (x0 + x1) / 2 - dy * bend, cy = (y0 + y1) / 2 + dx * bend;
-  const n = 28;
+  const n = 48;
   const left = [], right = [];
   let length = 0, prev = null;
   for (let i = 0; i <= n; i++) {
-    const t = i / n, u = 1 - t;
+    const t = (1 - Math.cos((Math.PI * i) / n)) / 2, u = 1 - t;   // points bunched near the ends
     const x = u * u * x0 + 2 * u * t * cx + t * t * x1;
     const y = u * u * y0 + 2 * u * t * cy + t * t * y1;
     const tx = 2 * u * (cx - x0) + 2 * t * (x1 - cx);
     const ty = 2 * u * (cy - y0) + 2 * t * (y1 - cy);
     const norm = Math.hypot(tx, ty) || 1;
-    const half = (minWidth + (maxWidth - minWidth) * Math.pow(Math.sin(Math.PI * t), 0.9)) / 2;
+    const half = (minWidth + (maxWidth - minWidth) * Math.pow(Math.sin(Math.PI * t), taper)) / 2;
     left.push([x - (ty / norm) * half, y + (tx / norm) * half]);
     right.push([x + (ty / norm) * half, y - (tx / norm) * half]);
     if (prev) length += Math.hypot(x - prev[0], y - prev[1]);
     prev = [x, y];
   }
   const pts = [...left, ...right.reverse()];
-  const shape = "M" + pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join("L") + "Z";
+  const shape = "M" + pts.map((p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`).join("L") + "Z";
   const centre = `M${x0},${y0}Q${cx},${cy} ${x1},${y1}`;
   return { shape, centre, length };
 }

@@ -2,16 +2,18 @@
 
 params keys, written by fit_models.ipynb. add new keys here first so both sides agree.
 
-    countries     (C,)       iso3 codes, the order of every country axis
-    start_year    ()         first projected year, population is on 1 january of it
+    countries           (C,)       iso3 codes, the order of every country axis
+    start_year          ()         first simulated year, population is on 1 january of it
 
-    fertility
-    tfr0          (C,)       tfr in the year before start_year
-    tfr_target    ()         tfr* that ln tfr reverts to
-    tfr_theta     ()         reversion speed per year
-    tfr_sigma     ()         noise of the ou process
-    fert_shape    (C, 101)   share of births by mother's age, rows sum to 1
-    srb           (C,)       boys born per girl
+    fertility rate F = children per woman
+    fertility_start     (C,)       F in the year before start_year
+    fertility_change    (C,)       change in ln F over that year
+    fertility_target    ()         F*, the rate every country is pulled towards
+    fertility_momentum  ()         phi, share of last year's change that carries on
+    fertility_pull      ()         kappa, how hard ln F is pulled towards ln F*
+    fertility_noise     ()         sd of the yearly random shock to the change in ln F
+    birth_shape         (C, 101)   share of births by mother's age, rows sum to 1
+    boys_per_girl       (C,)       at birth
 """
 import numpy as np
 
@@ -21,45 +23,39 @@ def load_params(path):
         return {k: f[k] for k in f.files}
 
 
-def override_paths(params, overrides, key, years):
-    # {country index: values at years} for one key of the app's overrides
+def dragged_paths(params, overrides, key, years):
+    # the app's dragged values for one key, as {country index: value in each year}
     out = {}
-    if overrides:
-        index = {c: i for i, c in enumerate(params["countries"])}
-        for iso, series in overrides.items():
-            if key in series and iso in index:
-                yrs, values = series[key]
-                out[index[iso]] = np.interp(years, yrs, values)
+    for iso, series in (overrides or {}).items():
+        if key in series:
+            out[list(params["countries"]).index(iso)] = np.interp(years, *series[key])
     return out
 
 
-def tfr_paths(params, years, rng=None, overrides=None):
-    # ln tfr is an ou process, stepped with its exact yearly solution:
-    #   x[t+1] - m[t+1] = b (x[t] - m[t]) + eps,   b = exp(-theta)
-    # an override replaces the target m, so tfr wobbles around the drawn path.
-    # rng=None turns the noise off. returns (years + 1, C), the first row is start_year
+def fertility_paths(params, years, rng=None, overrides=None):
+    # (years + 1, C), first row is start_year. rng=None turns the randomness off.
+    # works on the gap between ln F and the target, so a dragged path (which replaces the target)
+    # is followed with the same momentum and wobble
     sim_years = params["start_year"] + np.arange(years + 1)
-    C = len(params["countries"])
-    m = np.full((years + 1, C), np.log(params["tfr_target"]))
-    for c, path in override_paths(params, overrides, "tfr", sim_years).items():
-        m[:, c] = np.log(np.maximum(path, 0.05))  # dragging to 0 would give log(0)
+    target = np.full((years + 1, len(params["countries"])), np.log(params["fertility_target"]))
+    for c, path in dragged_paths(params, overrides, "fertility", sim_years).items():
+        target[:, c] = np.log(np.maximum(path, 0.05))
 
-    theta = params["tfr_theta"]
-    b = np.exp(-theta)
-    sd = params["tfr_sigma"] * np.sqrt((1 - b**2) / (2 * theta))
-
-    x = np.empty((years + 1, C))
-    dev = np.log(params["tfr0"]) - m[0]
+    phi, kappa = params["fertility_momentum"], params["fertility_pull"]
+    gap = np.log(params["fertility_start"]) - target[0]
+    change = params["fertility_change"]
+    out = np.empty_like(target)
     for t in range(years + 1):
-        dev = b * dev
+        change = phi * change - kappa * gap
         if rng is not None:
-            dev += sd * rng.standard_normal(C)
-        x[t] = m[t] + dev
-    return np.exp(x)
+            change = change + params["fertility_noise"] * rng.standard_normal(gap.shape)
+        gap = gap + change
+        out[t] = np.exp(target[t] + gap)
+    return out
 
 
-def births(params, tfr, n_female):
-    # births per year by sex (C, 2) from one year's tfr (C,) and women by age (C, 101)
-    total = (tfr[:, None] * params["fert_shape"] * n_female).sum(axis=1)
-    boys = params["srb"] / (1 + params["srb"])
+def births(params, fertility, women):
+    # births per year by sex (C, 2) from one year's fertility rate (C,) and women by age (C, 101)
+    total = (fertility[:, None] * params["birth_shape"] * women).sum(axis=1)
+    boys = params["boys_per_girl"] / (1 + params["boys_per_girl"])
     return np.stack([total * boys, total * (1 - boys)], axis=1)

@@ -15,17 +15,17 @@ The full contract is the docstring at the top of `py/bridge.py`. In short:
 - `load_params(path)` returns a dict of arrays, including `"countries"`: ISO3 codes in the
   simulator's order.
 - `simulate(params, years, seed=None, stochastic=True, dt=0.25, overrides=None)` returns
-  `{"years", "N", "flows", "tfr", "life_exp", "net_migration"}`.
+  `{"years", "N", "flows", "fertility", "life_exp", "net_migration"}`.
   - `N` has shape `(T, C, 2, 101)`: population on 1 January.
   - `flows` has shape `(T, C, C)`: migrants from country i to country j.
-  - `tfr`, `life_exp` and `net_migration` each have shape `(T, C)`: the rates the run actually
+  - `fertility`, `life_exp` and `net_migration` each have shape `(T, C)`: the rates the run actually
     used. With `overrides=None` they are the model's own forecast, which the
     "Model's own forecast" points start from and Reset returns to. If `net_migration` is missing,
-    the site works it out from `flows`. If `tfr` or `life_exp` is missing, that chart can't be
+    the site works it out from `flows`. If `fertility` or `life_exp` is missing, that chart can't be
     edited in that mode.
 - `run_ensemble(params, n_runs, years, seed=None, overrides=None)` returns
   `{"years", "total_quantiles"}`, where `total_quantiles` has shape `(5, T, C)`.
-- `overrides` maps an ISO3 code to any of `"tfr"`, `"life_exp"` and `"net_migration"`. Each value
+- `overrides` maps an ISO3 code to any of `"fertility"`, `"life_exp"` and `"net_migration"`. Each value
   is a `(years, values)` pair covering every year from the start year to 2100. In the default
   "UN assumptions" mode, every country gets the UN paths, plus any points the user has dragged. In
   "Model's own forecast" mode, only the series the user has dragged are overridden (`None` if

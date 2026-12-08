@@ -8,13 +8,15 @@ Modelling and simulation coursework.
 
 ## The model
 
-- **Population:** an age-structured model (the McKendrick–von Foerster equation, discretised into one ODE per single-year age group), solved with a hand-written fourth-order Runge–Kutta stepper.
-- **Randomness:** mortality follows a Lee–Carter model whose index is a random walk with drift; fertility follows a mean-reverting process; migration flows are drawn from a Poisson distribution. Each projection is a Monte Carlo ensemble shown as a median with uncertainty bands.
-- **Migration:** a gravity model, where the flow between two countries depends on their populations and the distance between them.
+- **Population:** an age-structured model (the McKendrick–von Foerster equation), solved along its characteristics. Each year a hand-written fourth-order Runge–Kutta stepper integrates deaths and migration for every one-year age group, and on 1 January everyone moves up a year and that year's births become age 0.
+- **Mortality:** a Lee–Carter model, where each country's death rates by age follow a single index that takes a random walk with drift.
+- **Fertility:** the fertility rate (children per woman) follows an AR(2) process, a noisy damped oscillator: recent changes carry on for a while, and it is pulled towards a shared target, chosen as the value from 1.6 to 2.5 that best predicts the last 13 years of data. Births are spread over the mothers' ages using each country's latest pattern.
+- **Migration:** each pair of countries starts from its recent average flow, which then changes with the two countries' populations and GDP per capita, using coefficients from a gravity model fitted to the flow data. Yearly flows are drawn from a negative binomial distribution.
+- **Uncertainty:** each projection is a Monte Carlo ensemble, shown as a median with 80% and 95% ranges.
 
 ## Viewing the results
 
-Open the live app linked above. The map shows each country's projected population year by year, with arcs for migration. Click a country for its population over time, its age pyramid, and sliders to change its assumptions.
+Open the live app linked above. The map shows each country's projected population year by year, with arcs for migration. Click a country for its population over time, its age pyramid, and draggable points for its fertility rate, life expectancy and net migration.
 
 ## Reproducing the analysis
 
@@ -63,10 +65,10 @@ jupyter notebook
 
 Then run the two notebooks in `model/`:
 
-1. **`fit_models.ipynb`** loads the raw data, fits the mortality model and fertility process to UN World Population Prospects data, and fits the gravity model to the migration flows. Run it twice: with `CUTOFF_YEAR = 2010` to write `params_fit_to_2010.npz`, then with `CUTOFF_YEAR = 2023` to write `params.npz`. It also saves the cleaned data to `data.npz`.
-2. **`verify_models.ipynb`** checks the solver against smaller time steps, projects 2010–2023 from the 2010 parameters and compares with what actually happened, and compares the long-run projection with the UN's.
+1. **`fit_models.ipynb`** loads all the raw data into pandas dataframes, fits the mortality and fertility models to UN World Population Prospects data, and fits the migration model to the flows. Run it twice: with `CUTOFF_YEAR = 2010` to write `params_fit_to_2010.npz`, then with `CUTOFF_YEAR = 2023` to write `params.npz`. It also saves the dataframes to `data.pkl`. Each run takes under a minute.
+2. **`verify_models.ipynb`** checks the solver against smaller time steps. It also runs the models fitted to 2010 forward and compares them with the UN's estimates for 2011–2023, and compares the long-run projection with the UN's.
 
-The app reads `params.npz`.
+The app reads `params.npz`, which is committed. `data.pkl` and `params_fit_to_2010.npz` are git-ignored.
 
 To leave the virtual environment:
 
