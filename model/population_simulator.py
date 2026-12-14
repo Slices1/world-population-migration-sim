@@ -59,3 +59,24 @@ def births(params, fertility, women):
     total = (fertility[:, None] * params["birth_shape"] * women).sum(axis=1)
     boys = params["boys_per_girl"] / (1 + params["boys_per_girl"])
     return np.stack([total * boys, total * (1 - boys)], axis=1)
+
+
+def simulate(params, years, seed=None, stochastic=True, dt=0.25, overrides=None):
+    # one run from start_year for `years` years. rk4 steps of dt within each year,
+    # then everyone ages up on 1 january and that year's births become age 0.
+    # stochastic=False turns the randomness off. overrides are the app's dragged paths, see dragged_paths.
+    # returns, with T = years + 1 and the first row start_year:
+    #     years          (T,)            calendar years
+    #     N              (T, C, 2, 101)  population on 1 january, sex 0 male / 1 female, age 100 = 100+
+    #     flows          (T, C, C)       migrants from country i to country j during the year
+    #     fertility      (T, C)          children per woman the run used
+    #     life_exp       (T, C)          life expectancy at birth the run used, both sexes
+    #     net_migration  (T, C)          people per year the run used
+    raise NotImplementedError("simulate is not written yet")
+
+
+def run_ensemble(params, n_runs, years, seed=None, overrides=None):
+    # n_runs stochastic runs of simulate, summarised for the app. returns:
+    #     years            (T,)
+    #     total_quantiles  (5, T, C)  2.5, 10, 50, 90 and 97.5% of each country's total population
+    raise NotImplementedError("run_ensemble is not written yet")

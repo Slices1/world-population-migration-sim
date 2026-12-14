@@ -66,14 +66,23 @@ def init(force_placeholder=False):
         except Exception as e:
             problem = f"params.npz could not be loaded: {type(e).__name__}: {e}"
             module = None
+    t0 = time.perf_counter()
+    probe = None
+    if module is not None:
+        # a one-year test run, so unfinished stubs (NotImplementedError) fall back cleanly
+        try:
+            probe = module.simulate(params, 1, seed=0, stochastic=False)
+        except Exception as e:
+            problem = f"population_simulator.simulate failed: {type(e).__name__}: {e}"
+            module = None
     if module is None:
         mode = "placeholder"
         module = importlib.import_module("placeholder_simulator")
         params = module.load_params("placeholder_params.npz")
+        t0 = time.perf_counter()
+        probe = module.simulate(params, 1, seed=0, stochastic=False)
 
     countries = [str(c) for c in np.asarray(params["countries"]).tolist()]
-    t0 = time.perf_counter()
-    probe = module.simulate(params, 1, seed=0, stochastic=False)
     start = int(np.asarray(probe["years"])[0])
     state.update(module=module, params=params, countries=countries, start=start,
                  n_years=END_YEAR - start, index={c: i for i, c in enumerate(countries)})
